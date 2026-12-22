@@ -1,0 +1,22 @@
+/** The CHIMPS rounds to prepare for, and what each one needs. */
+export const THREATS = [
+  { round: 24, title: "First camo", need: "Something that hits camo" },
+  { round: 25, title: "First purples", need: "Damage that isn't magic, fire or plasma" },
+  { round: 28, title: "First leads", need: "Lead popping" },
+  { round: 33, title: "Camo reds and yellows", need: "Steady camo damage, not one slow hit" },
+  { round: 38, title: "First ceramics", need: "Stronger damage" },
+  { round: 40, title: "First MOAB", need: "MOAB damage" },
+  { round: 49, title: "343 greens with ceramics", need: "Strong crowd clearing" },
+  { round: 51, title: "Camo ceramics", need: "Strong camo damage" },
+  { round: 59, title: "50 camo leads", need: "Camo and lead popping on the same tower" },
+  { round: 60, title: "First BFB", need: "More MOAB damage" },
+  { round: 63, title: "Lead and ceramic rush", need: "Strong crowd clearing, abilities ready" },
+  { round: 76, title: "60 regrow ceramics, packed tight", need: "Strong crowd clearing, abilities ready" },
+  { round: 78, title: "147 ceramics, half of them camo", need: "Crowd clearing that hits camo" },
+  { round: 80, title: "First ZOMG", need: "Heavy MOAB damage" },
+  { round: 90, title: "First DDTs", need: "MOAB damage that hits camo and lead" },
+  { round: 95, title: "30 DDTs with 50 fortified MOABs", need: "Strong DDT defence, abilities ready" },
+  { round: 98, title: "30 fortified BFBs, 8 ZOMGs", need: "Your best MOAB damage" },
+  { round: 99, title: "9 fortified DDTs, 60 MOABs", need: "Strong DDT defence" },
+  { round: 100, title: "BAD", need: "Top single-target damage, and DDT defence for the 3 inside" },
+];

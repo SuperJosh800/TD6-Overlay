@@ -1,0 +1,14 @@
+{
+  "name": "td6-overlay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Always-on-top round preview for CHIMPS in Bloons TD 6",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}
