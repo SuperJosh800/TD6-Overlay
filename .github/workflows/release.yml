@@ -35,6 +35,16 @@ jobs:
           "dist/win-unpacked/TD6 Overlay.exe" --remote-debugging-port=9333 &
           until curl -s http://127.0.0.1:9333/json | grep overlay.html; do sleep 2; done
 
+      - name: Save a preview installer
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: TD6-Overlay-Windows
+          path: dist/TD6-Overlay-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Publish the release
         if: github.event_name == 'push'
         env:
@@ -49,6 +59,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
