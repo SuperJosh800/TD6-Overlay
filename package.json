@@ -8,7 +8,28 @@
   "scripts": {
     "start": "electron ."
   },
+  "build": {
+    "appId": "com.superjosh800.td6overlay",
+    "productName": "TD6 Overlay",
+    "files": [
+      "src"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "src/icon.png",
+      "artifactName": "TD6-Overlay-Setup.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "SuperJosh800",
+      "repo": "TD6-Overlay"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   }
 }

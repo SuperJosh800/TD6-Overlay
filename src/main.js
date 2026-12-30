@@ -1,4 +1,5 @@
 import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, screen, shell, Tray } from "electron";
+import updater from "electron-updater";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -155,4 +156,7 @@ app.whenReady().then(() => {
     { type: "separator" },
     { label: "Quit", click: () => app.quit() },
   ]));
+
+  // Downloads a newer release in the background and installs it when you quit. Does nothing under `npm start`.
+  updater.autoUpdater.checkForUpdatesAndNotify().catch((error) => console.warn("Couldn't check for updates:", error.message));
 });

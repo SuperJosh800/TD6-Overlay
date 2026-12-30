@@ -7,16 +7,11 @@ An always-on-top overlay for **CHIMPS** in Bloons TD 6 on Windows. It has two wi
 
 It reads the round from the `24/100` counter and your cash from the top of the game window. It doesn't change the game, read its memory or press anything.
 
-## Run it
+## Install
 
-Needs [Node.js](https://nodejs.org) 22.12 or newer.
+Download [TD6-Overlay-Setup.exe](https://github.com/SuperJosh800/TD6-Overlay/releases/latest/download/TD6-Overlay-Setup.exe) and run it. The installer isn't signed, so Windows may warn you: choose **More info**, then **Run anyway**.
 
-```sh
-git clone https://github.com/SuperJosh800/TD6-Overlay
-cd TD6-Overlay
-npm install
-npm start
-```
+The app checks for a new version each time it starts, downloads it in the background and installs it when you quit.
 
 Start it before or after the game. If the overlay is hidden behind the game, switch the game to windowed mode.
 
@@ -57,3 +52,16 @@ To add your own run, copy one in `src/builds.js` and change its steps.
 - It doesn't count discounts, such as Monkey Commerce or the stalls on One Two Tree, so a step can be ready earlier than it says.
 - Some players only gave the order of their purchases. Those runs show the round you can afford a step, not the round the player bought it.
 - The warnings and advice are in `src/threats.js`.
+
+## Develop
+
+Needs [Node.js](https://nodejs.org) 22.12 or newer.
+
+```sh
+git clone https://github.com/SuperJosh800/TD6-Overlay
+cd TD6-Overlay
+npm install
+npm start
+```
+
+Every push to `main` builds the installer, checks that the app starts, and publishes it as a new release, which installed copies then update to. Pull requests run the same build without publishing. See `.github/workflows/release.yml`.
