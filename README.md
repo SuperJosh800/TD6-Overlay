@@ -44,10 +44,10 @@ On the bloons, **C** is camo, **R** is regrow and **F** is fortified.
 It works when only you have the app. It tells the number of players from the cash you start with; if it's wrong, click the right one under **Players** on the side page.
 
 - Each player starts with $550, $500 or $450 with two, three or four players, and gets an equal share of what the bloons and rounds pay. The app uses your share, and heroes level on a share of the XP too.
-- Every run was won by one player with all the cash, so share it: in **The run**, click **You** next to a tower to hand it to a teammate. It then shows when they can afford it. Press **Bought it** in that row when they have.
-- If a teammate places something else, add it with **Add tower** and **A teammate's**, so the checks count it.
+- Every run was won by one player with all the cash, so share it: in **The run**, click **You** next to a tower to hand it to a teammate; with three or four players, click again for the next teammate. It then shows when they can afford it. Press **Bought it** in that row when they have.
+- If a teammate places something else, add it with **Add tower** and pick the teammate, so the checks count it.
 
-The app can't see your teammates' cash or towers. Their cash is worked out from what you enter, less anything they send you. With more than one teammate, it's what they have together.
+The app can't see your teammates' cash or towers. Their cash is worked out from what you enter, less anything they send you. With more than one teammate it can't tell who sent it, so it takes an equal part from each. When one sends another cash, it can't see that at all.
 
 ## New games
 

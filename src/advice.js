@@ -10,9 +10,9 @@ export const START_CASH = { 1: 650, 2: 550, 3: 500, 4: 450 };
  *   cash: what the screen shows, or null when it can't be read
  *   players: 1, or up to 4 in co-op
  *   build: the map of the locked-in run, or null
- *   handed: the slots of the run a teammate buys
+ *   handed: which teammate, 1 to 3, buys a tower of the run, by slot; you buy the rest
  *   towers: what the team owns, as { slot, tiers, since, mate }: "Bomb Shooter #2", [0, 3, 2], the round
- *     it was placed, and whether it's a teammate's
+ *     it was placed, and which teammate's it is, or 0 for yours
  */
 export const lockedBuild = (game) => BUILDS.find((b) => b.map === game.build);
 
@@ -33,15 +33,15 @@ export function purchases(slot, from, to) {
 
 export const priceOf = (slot, from, to) => sum(purchases(slot, from, to).map(([, price]) => price));
 
-/** The towers after buying `tiers` for `slot`, which places the tower if it isn't there yet; `mate` if a teammate does. */
-export function withTower(towers, slot, tiers, round, mate = false) {
+/** The towers after buying `tiers` for `slot`, which places the tower if it isn't there yet; `mate` is who does. */
+export function withTower(towers, slot, tiers, round, mate = 0) {
   const owned = towers.find((t) => t.slot === slot);
   if (!owned) return [...towers, { slot, tiers, since: round, mate }];
   return towers.map((t) => (t === owned ? { ...t, tiers: higher(t.tiers, tiers) } : t));
 }
 
-/** Whether a teammate buys this tower of the run. */
-export const isHanded = (game, slot) => game.players > 1 && game.handed.includes(slot);
+/** Which teammate buys this tower of the run, or 0 for you, also when that teammate isn't in this game. */
+export const buyerOf = (game, slot) => (game.handed[slot] < game.players ? game.handed[slot] : 0);
 
 /**
  * The next free name for another tower of a kind: "Bomb Shooter", then "Bomb Shooter #2". It skips
@@ -51,7 +51,7 @@ export function newSlot(game, name, mate) {
   const steps = lockedBuild(game)?.steps ?? [];
   for (let n = 1; ; n++) {
     const slot = n === 1 ? name : `${name} #${n}`;
-    const elsewhere = steps.some((s) => s.slot === slot) && isHanded(game, slot) !== mate;
+    const elsewhere = steps.some((s) => s.slot === slot) && buyerOf(game, slot) !== mate;
     if (!elsewhere && !game.towers.some((t) => t.slot === slot)) return slot;
   }
 }
@@ -76,29 +76,29 @@ export function cashNow(game) {
   return { have: cash, estimate: false, stillToPop: pops - popped };
 }
 
-/** What your teammates have together. Always worked out: the app only sees your cash. */
-function matesCash(game) {
-  const mates = game.players - 1;
-  // More than your share could have saved up means they sent you some.
+/** What one teammate has. Always worked out: the app only sees your cash. */
+function mateCash(game, mate) {
+  // More than your share could have saved up means they sent you some. Nothing shows who, so it's split.
   const mostOfMine = savedBy(game, game.towers.filter((t) => !t.mate)) + popCash(game.round) / game.players;
-  const sent = Math.max(0, (game.cash ?? 0) - mostOfMine);
-  const have = savedBy(game, game.towers.filter((t) => t.mate)) + (mates - 1) * savedBy(game, []) - sent;
-  return { have: Math.max(0, Math.floor(have)), stillToPop: (mates * popCash(game.round)) / game.players };
+  const sent = Math.max(0, (game.cash ?? 0) - mostOfMine) / (game.players - 1);
+  const have = savedBy(game, game.towers.filter((t) => t.mate === mate)) - sent;
+  return { have: Math.max(0, Math.floor(have)), stillToPop: popCash(game.round) / game.players };
 }
 
 /**
  * The locked-in run's steps with what each costs now, and the round its money comes in when they're
- * bought in order, from your cash or, for a `mate` step, your teammates'. CHIMPS has no interest, so
+ * bought in order, each from the cash of the player who buys it. CHIMPS has no interest, so
  * buying the next step as soon as you can is never worse.
  */
 export function planSteps(game) {
-  const purse = ({ have, stillToPop }, shares) => ({ have, earned: have + stillToPop, spent: 0, round: game.round, share: shares / game.players });
-  const mine = purse(cashNow(game), 1);
-  const theirs = purse(matesCash(game), game.players - 1);
+  const purses = Array.from({ length: game.players }, (_, mate) => {
+    const { have, stillToPop } = mate ? mateCash(game, mate) : cashNow(game);
+    return { have, earned: have + stillToPop, spent: 0, round: game.round };
+  });
   let towers = game.towers;
   return (lockedBuild(game)?.steps ?? []).map((step) => {
     const owned = towers.find((t) => t.slot === step.slot);
-    const mate = owned?.mate ?? isHanded(game, step.slot);
+    const mate = owned?.mate ?? buyerOf(game, step.slot);
     if (owned && covers(owned.tiers, step.tiers)) return { ...step, mate, done: true };
     const from = owned?.tiers ?? null;
     const to = owned ? higher(owned.tiers, step.tiers) : step.tiers;
@@ -106,10 +106,10 @@ export function planSteps(game) {
     if (!validTiers(to)) return { ...step, mate, blocked: from };
     const parts = purchases(step.slot, from, to);
     const cost = sum(parts.map(([, price]) => price));
-    const payer = mate ? theirs : mine;
+    const payer = purses[mate];
     payer.spent += cost;
     while (payer.earned < payer.spent && payer.round < LAST_ROUND) {
-      payer.earned += (roundBonus(payer.round) + popCash(payer.round + 1)) * payer.share;
+      payer.earned += (roundBonus(payer.round) + popCash(payer.round + 1)) / game.players;
       payer.round++;
     }
     const at = payer.earned >= payer.spent ? payer.round : null;
@@ -191,7 +191,7 @@ const parseTower = (text) => ({ slot: text.slice(0, -6), tiers: text.slice(-5).s
 
 /** Every kind of bloon still to come: the next round that sends it, what covers it, or how to. */
 export function defenceChecks(game) {
-  // Your steps and your teammates' are paid from different cash, so their rounds can be out of order.
+  // Each player's steps are paid from their own cash, so their rounds can be out of order.
   const steps = planSteps(game).filter((s) => s.at).sort((a, b) => a.at - b.at);
   return CHECKS.flatMap(({ kind, name, needs, sent, fixes }) => {
     let due = game.round;

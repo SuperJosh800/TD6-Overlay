@@ -1,12 +1,12 @@
-import { cashNow, defenceChecks, heroLevel, isHanded, lockedBuild, newSlot, nextStep, planSteps, priceOf, validTiers, withTower } from "./advice.js";
+import { cashNow, defenceChecks, heroLevel, buyerOf, lockedBuild, newSlot, nextStep, planSteps, priceOf, validTiers, withTower } from "./advice.js";
 import { BUILDS, towerName } from "./builds.js";
 import { FIRST_ROUND, LAST_ROUND, popCash, roundBonus } from "./rounds.js";
 import { THREATS } from "./threats.js";
 import { TOWERS } from "./towers.js";
-import { buy, el, money, newGame, roundRow, towerText, undoFor, when } from "./view.js";
+import { buy, el, mateName, money, newGame, roundRow, towerText, undoFor, when } from "./view.js";
 
 let game = await overlay.getGame();
-// The open dialog: { add: true, mate } to add a tower, a teammate's or yours, { slot } for one you have, or null.
+// The open dialog: { add: true, mate } to add a tower for you (0) or a teammate, { slot } for one you have, or null.
 let open = null;
 
 const byId = (id) => document.getElementById(id);
@@ -130,9 +130,9 @@ function checks() {
 }
 
 function towers() {
-  const tiles = game.towers.map((t) => button(`tower ${t.slot}`, "tower", [badge(t.slot, t.tiers), t.slot, t.mate ? el("small", "soft", "Teammate") : ""], () => show({ slot: t.slot })));
+  const tiles = game.towers.map((t) => button(`tower ${t.slot}`, "tower", [badge(t.slot, t.tiers), t.slot, t.mate ? el("small", "soft", mateName(t.mate)) : ""], () => show({ slot: t.slot })));
   return [
-    el("div", "head", el("h2", "", game.players > 1 ? "Your team's towers" : "Your towers"), button("add", "btn small", "Add tower", () => show({ add: true, mate: false }))),
+    el("div", "head", el("h2", "", game.players > 1 ? "Your team's towers" : "Your towers"), button("add", "btn small", "Add tower", () => show({ add: true, mate: 0 }))),
     tiles.length ? el("div", "towers", ...tiles) : el("p", "soft", `Bought it adds towers here. Add anything else you${game.players > 1 ? " or your teammates" : ""} place, so the checks and prices count it.`),
   ];
 }
@@ -151,13 +151,14 @@ function planRow(step, next, nextOfMates) {
   // Only the owner can upgrade a tower, so all steps of one go to the same player, until it's placed.
   const placed = game.towers.some((t) => t.slot === step.slot);
   const owner = () => {
-    const node = button(`owner ${step.slot} ${step.tiers.join("-")}`, `owner ${step.mate ? "mate" : ""}`, step.mate ? "Teammate" : "You", () =>
-      overlay.update({ handed: isHanded(game, step.slot) ? game.handed.filter((s) => s !== step.slot) : [...game.handed, step.slot] }));
+    const other = (buyerOf(game, step.slot) + 1) % game.players;
+    const node = button(`owner ${step.slot} ${step.tiers.join("-")}`, `owner ${step.mate ? "mate" : ""}`, step.mate ? mateName(step.mate) : "You", () =>
+      overlay.update({ handed: { ...game.handed, [step.slot]: other } }));
     node.disabled = placed;
-    node.title = placed ? "Already placed" : step.mate ? `Buy ${step.slot} yourself` : `Hand ${step.slot} to a teammate`;
+    node.title = placed ? "Already placed" : other ? `Hand ${step.slot} to ${mateName(other).toLowerCase()}` : `Buy ${step.slot} yourself`;
     return node;
   };
-  const theyBought = step === nextOfMates ? button("mate bought", "owner", "Bought it", () => buy(game, step)) : null;
+  const theyBought = nextOfMates.includes(step) ? button(`mate bought ${step.mate}`, "owner", "Bought it", () => buy(game, step)) : null;
   return el("li", step.done ? "done" : step === next ? "next" : "",
     el("span", "number", String(step.round ?? "")),
     badge(step.slot, step.tiers),
@@ -168,11 +169,11 @@ function planRow(step, next, nextOfMates) {
 
 function plan(build, steps) {
   const next = nextStep(steps);
-  const nextOfMates = steps.find((s) => s.mate && !s.done && !s.blocked);
+  const nextOfMates = [1, 2, 3].map((mate) => steps.find((s) => s.mate === mate && !s.done && !s.blocked));
   return [
-    el("div", "head", el("h2", "", "The run"), button("change", "btn small", "Change run", () => overlay.update({ build: null, handed: [] }))),
+    el("div", "head", el("h2", "", "The run"), button("change", "btn small", "Change run", () => overlay.update({ build: null, handed: {} }))),
     el("p", "soft", `${about(build)}${steps.some((s) => s.round) ? "The left number is the round the player bought it." : "The player gave the order without rounds."} The right side is when you can afford it, at version 58 prices.`),
-    game.players > 1 ? el("p", "soft", "The cash is split, so share the run: click You to hand that tower to a teammate. They don't need the app.") : null,
+    game.players > 1 ? el("p", "soft", `The cash is split, so share the run: click You to hand that tower to a teammate${game.players > 2 ? ", and again for the next one" : ""}. They don't need the app.`) : null,
     el("ol", "plan", ...steps.map((s) => planRow(s, next, nextOfMates))),
   ].filter(Boolean);
 }
@@ -214,13 +215,13 @@ function rounds() {
 function addDialog({ mate }) {
   const pick = (name) => {
     const slot = newSlot(game, name, mate);
-    act(`Added ${slot}${mate ? " (teammate)" : ""}`, { towers: withTower(game.towers, slot, [0, 0, 0], game.round, mate) });
+    act(`Added ${slot}${mate ? ` (${mateName(mate).toLowerCase()})` : ""}`, { towers: withTower(game.towers, slot, [0, 0, 0], game.round, mate) });
     show(TOWERS[name].kind === "hero" ? null : { slot });
   };
   // One hero each.
-  const heroes = game.towers.filter((t) => TOWERS[towerName(t.slot)].kind === "hero" && Boolean(t.mate) === mate).length;
-  const hasHero = heroes >= (mate ? game.players - 1 : 1);
-  const whose = [[false, "Yours"], [true, "A teammate's"]].map(([value, label]) => {
+  const hasHero = game.towers.some((t) => TOWERS[towerName(t.slot)].kind === "hero" && t.mate === mate);
+  const whose = Array.from({ length: game.players }, (_, value) => {
+    const label = value ? mateName(value) : "Yours";
     const node = button(`whose ${value}`, "", label, () => show({ add: true, mate: value }));
     node.ariaPressed = String(value === mate);
     return node;
@@ -250,7 +251,7 @@ function towerDialog({ slot }) {
     act(`Removed ${slot}`, { towers: game.towers.filter((t) => t !== tower) });
   };
   return [
-    el("div", "head", badge(slot, tower.tiers), el("h2", "", tower.mate ? `${slot} (teammate)` : slot), button("close", "btn small", "Close", () => show(null))),
+    el("div", "head", badge(slot, tower.tiers), el("h2", "", tower.mate ? `${slot} (${mateName(tower.mate).toLowerCase()})` : slot), button("close", "btn small", "Close", () => show(null))),
     rows.length ? el("ul", "paths", ...rows) : el("p", "", `Placed in round ${tower.since}, so about level ${heroLevel(tower, game.round, game.players)} now. The checks count what this hero's normal attacks can hit at that level.`),
     el("div", "head", el("span", "soft", `${money(priceOf(slot, null, tower.tiers))} spent on it`), button("remove", "btn small", "Added by mistake", remove)),
   ];
