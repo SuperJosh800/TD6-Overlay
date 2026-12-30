@@ -2,6 +2,7 @@ import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, scr
 import updater from "electron-updater";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { changeGame, NEW_GAME, saveText } from "./game.js";
 
 const GAME_TITLES = ["BloonsTD6", "BloonsTD6-Epic"];
 const SIZE = { width: 330, height: 600 };
@@ -28,19 +29,17 @@ function startPosition() {
   return { x: bounds.x + 30, y: bounds.y + 90 };
 }
 
-// Both windows show this game and change it through "update"; see advice.js for its fields.
-let game = { round: 6, cash: null, status: "", players: 1, build: null, handed: {}, towers: [], undo: null };
+// Both windows show this game and change it through "update".
+let game = NEW_GAME;
 try {
-  game = { ...game, ...JSON.parse(readFileSync(gameFile, "utf8")), cash: null, undo: null };
+  game = { ...game, ...JSON.parse(readFileSync(gameFile, "utf8")) };
 } catch {
   // First start.
 }
 
 function updateGame(change) {
-  game = { ...game, ...change };
-  // The game gives you the towers of teammates who leave.
-  if (change.players) game.towers = game.towers.map((t) => (t.mate < game.players ? t : { ...t, mate: 0 }));
-  writeFileSync(gameFile, JSON.stringify({ round: game.round, players: game.players, build: game.build, handed: game.handed, towers: game.towers }));
+  game = changeGame(game, change);
+  writeFileSync(gameFile, saveText(game));
   for (const w of [win, page]) w?.webContents.send("game", game);
 }
 

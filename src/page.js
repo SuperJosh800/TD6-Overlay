@@ -43,11 +43,13 @@ function bar() {
   return [
     el("h1", "", "TD6 Overlay"),
     el("p", "soft", game.status),
+    overlay.web ? link("https://github.com/SuperJosh800/TD6-Overlay/releases/latest/download/TD6-Overlay-Setup.exe", "Get the Windows app with the in-game overlay") : null,
     el("div", "end",
+      overlay.readGame ? button("read", `btn small ${game.reading ? "" : "main"}`, game.reading ? "Stop reading" : "Read my game", overlay.readGame) : null,
       button("back", "btn small", "Round −", () => overlay.nudge(-1)),
       button("forward", "btn small", "Round +", () => overlay.nudge(1)),
       button("new", "btn small", "New game", () => overlay.update({ round: FIRST_ROUND, ...newGame(game) }))),
-  ];
+  ].filter(Boolean);
 }
 
 function top(build, steps, cash) {

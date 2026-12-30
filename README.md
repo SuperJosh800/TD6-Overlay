@@ -7,7 +7,14 @@ An always-on-top overlay for **CHIMPS** in Bloons TD 6 on Windows. It has two wi
 
 It reads the round from the `24/100` counter and your cash from the top of the game window. It doesn't change the game, read its memory or press anything.
 
-## Install
+## Website or app
+
+- **[The website](https://superjosh800.github.io/TD6-Overlay/)** is the side page, with nothing to install. In a browser on the computer you play on, press **Read my game** and pick the BTD6 window, and the round and cash fill in. On a phone, change the round yourself. A website can't draw over the game, so it has no overlay.
+- **The app** below has the overlay too, finds the game by itself and has the hotkeys.
+
+Each keeps its own game, so what you enter in one doesn't show in the other.
+
+## Install the app
 
 Download [TD6-Overlay-Setup.exe](https://github.com/SuperJosh800/TD6-Overlay/releases/latest/download/TD6-Overlay-Setup.exe) and run it. The installer isn't signed, so Windows may warn you: choose **More info**, then **Run anyway**.
 
@@ -76,4 +83,4 @@ npm install
 npm start
 ```
 
-Every push to `main` builds the installer, checks that the app starts, and publishes it as a new release, which installed copies then update to. Pull requests run the same build without publishing. See `.github/workflows/release.yml`.
+Every push to `main` builds the installer, checks that the app starts, publishes it as a new release, which installed copies then update to, and updates the website. Pull requests run the same build without publishing. The website is `src/index.html` on GitHub Pages. See `.github/workflows/release.yml`.
