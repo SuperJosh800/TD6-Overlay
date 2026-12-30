@@ -1,4 +1,4 @@
-import { cashNow, defenceChecks, heroLevel, lockedBuild, newSlot, nextStep, planSteps, priceOf, validTiers, withTower } from "./advice.js";
+import { cashNow, defenceChecks, heroLevel, isHanded, lockedBuild, newSlot, nextStep, planSteps, priceOf, validTiers, withTower } from "./advice.js";
 import { BUILDS, towerName } from "./builds.js";
 import { FIRST_ROUND, LAST_ROUND, popCash, roundBonus } from "./rounds.js";
 import { THREATS } from "./threats.js";
@@ -6,7 +6,7 @@ import { TOWERS } from "./towers.js";
 import { buy, el, money, newGame, roundRow, towerText, undoFor, when } from "./view.js";
 
 let game = await overlay.getGame();
-// The open dialog: { add: true }, { slot } for one of your towers, or null.
+// The open dialog: { add: true, mate } to add a tower, a teammate's or yours, { slot } for one you have, or null.
 let open = null;
 
 const byId = (id) => document.getElementById(id);
@@ -55,15 +55,21 @@ function top(build, steps, cash) {
   const about = build
     ? [el("span", "", el("b", "", `${done} of ${steps.length}`), " bought"), build.guide && link(build.guide, "Where each tower goes")]
     : ["Lock in a run to see what to buy and when."];
+  const players = [1, 2, 3, 4].map((n) => {
+    const node = button(`players ${n}`, "", String(n), () => overlay.update({ players: n }));
+    node.ariaPressed = String(n === game.players);
+    return node;
+  });
   return [
     el("div", "plate", el("small", "", "Round"), String(game.round)),
-    el("div", "who", el("h2", "", build?.map ?? "No run locked in"), el("p", "stats", ...about)),
+    el("div", "who", el("h2", "", build?.map ?? "No run locked in"), el("p", "stats", ...about),
+      el("div", "players", el("span", "soft", "Players"), ...players)),
     el("div", "cash", el("b", "", `${cash.estimate ? "About " : ""}${money(cash.have)}`), el("small", "", cash.estimate ? "from your towers" : "read from the game")),
   ];
 }
 
 function buyBox(step, cash) {
-  if (!step) return el("div", "step idle", el("h3", "", "Buy next"), el("p", "mid", game.build ? "You've bought the whole run." : "Lock in a run to get a shopping list."));
+  if (!step) return el("div", "step idle", el("h3", "", "Buy next"), el("p", "mid", game.build ? (game.players > 1 ? "You've bought your part of the run." : "You've bought the whole run.") : "Lock in a run to get a shopping list."));
   const short = step.cost - cash.have;
   const upgrades = step.parts.map(([name]) => name).filter((name) => name !== towerName(step.slot));
   const about = [upgrades.join(", "), step.target && `Set it to ${step.target}`].filter(Boolean);
@@ -74,7 +80,7 @@ function buyBox(step, cash) {
   const timing = step.affordable
     ? "You have the cash."
     : step.at === null
-      ? "Not affordable by round 100."
+      ? `Not affordable by round 100${game.players > 1 ? " on your share of the cash. Hand something to a teammate." : "."}`
       : `${money(short)} to go. Ready in round ${step.at}${late > 0 ? `, ${late} ${late === 1 ? "round" : "rounds"} later than the run` : ""}.`;
   return el("div", `step ${step.affordable ? "on" : ""}`,
     el("h3", "", "Buy next"),
@@ -95,7 +101,7 @@ function threatBox() {
 }
 
 function afterBox(steps, next) {
-  const later = steps.filter((s) => !s.done && !s.blocked && s !== next).slice(0, 3);
+  const later = steps.filter((s) => !s.done && !s.blocked && !s.mate && s !== next).slice(0, 3);
   const rows = later.map((s) => el("li", "", badge(s.slot, s.to), el("span", "grow", s.slot, el("small", "soft", s.at ? `Round ${s.at}` : "Too late"))));
   return el("div", `step ${later.length ? "" : "idle"}`, el("h3", "", "After that"), later.length ? el("ul", "after", ...rows) : el("p", "mid", game.build ? "Nothing else to save for." : "The steps after it show here."));
 }
@@ -107,7 +113,7 @@ const doNow = (steps, cash) => {
 
 function checkTile({ name, due, state, by, from, late, options }) {
   const names = by.map(towerText).join(", ");
-  const text = state === "ready" ? names : state === "planned" ? (from <= game.round ? `Buy ${names} now` : `Round ${from}: ${names}`) : late ? `Your run covers it in round ${late}, which may be too late. To be safe, add one of:` : "Nothing yet. Add one of:";
+  const text = state === "ready" ? names : state === "planned" ? (from <= game.round && !by.some((t) => t.mate) ? `Buy ${names} now` : `Round ${from}: ${names}`) : late ? `Your run covers it in round ${late}, which may be too late. To be safe, add one of:` : "Nothing yet. Add one of:";
   const fixes = (options ?? []).map((o) => el("li", "", badge(o.slot, o.tiers), el("span", "grow", o.slot), el("b", "", money(o.cost))));
   // Far-off gaps can wait; ones inside ten rounds can't.
   const urgent = state === "missing" && due - game.round <= 10;
@@ -124,14 +130,14 @@ function checks() {
 }
 
 function towers() {
-  const tiles = game.towers.map((t) => button(`tower ${t.slot}`, "tower", [badge(t.slot, t.tiers), t.slot], () => show({ slot: t.slot })));
+  const tiles = game.towers.map((t) => button(`tower ${t.slot}`, "tower", [badge(t.slot, t.tiers), t.slot, t.mate ? el("small", "soft", "Teammate") : ""], () => show({ slot: t.slot })));
   return [
-    el("div", "head", el("h2", "", "Your towers"), button("add", "btn small", "Add tower", () => show({ add: true }))),
-    tiles.length ? el("div", "towers", ...tiles) : el("p", "soft", "Bought it adds towers here. Add anything else you place, so the checks and prices count it."),
+    el("div", "head", el("h2", "", game.players > 1 ? "Your team's towers" : "Your towers"), button("add", "btn small", "Add tower", () => show({ add: true, mate: false }))),
+    tiles.length ? el("div", "towers", ...tiles) : el("p", "soft", `Bought it adds towers here. Add anything else you${game.players > 1 ? " or your teammates" : ""} place, so the checks and prices count it.`),
   ];
 }
 
-function planRow(step, next) {
+function planRow(step, next, nextOfMates) {
   const status = step.done
     ? "Bought"
     : step.blocked
@@ -142,21 +148,33 @@ function planRow(step, next) {
           ? "Buy now"
           : `Round ${step.at}`;
   const late = !step.done && step.round && step.at > step.round;
+  // Only the owner can upgrade a tower, so all steps of one go to the same player, until it's placed.
+  const placed = game.towers.some((t) => t.slot === step.slot);
+  const owner = () => {
+    const node = button(`owner ${step.slot} ${step.tiers.join("-")}`, `owner ${step.mate ? "mate" : ""}`, step.mate ? "Teammate" : "You", () =>
+      overlay.update({ handed: isHanded(game, step.slot) ? game.handed.filter((s) => s !== step.slot) : [...game.handed, step.slot] }));
+    node.disabled = placed;
+    node.title = placed ? "Already placed" : step.mate ? `Buy ${step.slot} yourself` : `Hand ${step.slot} to a teammate`;
+    return node;
+  };
+  const theyBought = step === nextOfMates ? button("mate bought", "owner", "Bought it", () => buy(game, step)) : null;
   return el("li", step.done ? "done" : step === next ? "next" : "",
     el("span", "number", String(step.round ?? "")),
     badge(step.slot, step.tiers),
     el("span", "grow", step.slot, step.target ? el("small", "soft", ` ${step.target}`) : null),
     el("span", "cost", step.cost ? money(step.cost) : ""),
-    el("span", `status ${late || step.blocked ? "late" : ""}`, status));
+    el("div", "status", el("span", late || step.blocked ? "late" : "", status), game.players > 1 ? owner() : null, theyBought));
 }
 
 function plan(build, steps) {
   const next = nextStep(steps);
+  const nextOfMates = steps.find((s) => s.mate && !s.done && !s.blocked);
   return [
-    el("div", "head", el("h2", "", "The run"), button("change", "btn small", "Change run", () => overlay.update({ build: null }))),
+    el("div", "head", el("h2", "", "The run"), button("change", "btn small", "Change run", () => overlay.update({ build: null, handed: [] }))),
     el("p", "soft", `${about(build)}${steps.some((s) => s.round) ? "The left number is the round the player bought it." : "The player gave the order without rounds."} The right side is when you can afford it, at version 58 prices.`),
-    el("ol", "plan", ...steps.map((s) => planRow(s, next))),
-  ];
+    game.players > 1 ? el("p", "soft", "The cash is split, so share the run: click You to hand that tower to a teammate. They don't need the app.") : null,
+    el("ol", "plan", ...steps.map((s) => planRow(s, next, nextOfMates))),
+  ].filter(Boolean);
 }
 
 /** "By dudewzi, December 2026, update 58. " */
@@ -193,19 +211,26 @@ function rounds() {
   ];
 }
 
-function addDialog() {
+function addDialog({ mate }) {
   const pick = (name) => {
-    const slot = newSlot(game.towers, name);
-    act(`Added ${slot}`, { towers: withTower(game.towers, slot, [0, 0, 0], game.round) });
+    const slot = newSlot(game, name, mate);
+    act(`Added ${slot}${mate ? " (teammate)" : ""}`, { towers: withTower(game.towers, slot, [0, 0, 0], game.round, mate) });
     show(TOWERS[name].kind === "hero" ? null : { slot });
   };
-  // One hero a game.
-  const hasHero = game.towers.some((t) => TOWERS[towerName(t.slot)].kind === "hero");
+  // One hero each.
+  const heroes = game.towers.filter((t) => TOWERS[towerName(t.slot)].kind === "hero" && Boolean(t.mate) === mate).length;
+  const hasHero = heroes >= (mate ? game.players - 1 : 1);
+  const whose = [[false, "Yours"], [true, "A teammate's"]].map(([value, label]) => {
+    const node = button(`whose ${value}`, "", label, () => show({ add: true, mate: value }));
+    node.ariaPressed = String(value === mate);
+    return node;
+  });
   const names = Object.keys(TOWERS).filter((name) => TOWERS[name].kind !== "hero" || !hasHero);
   return [
     el("div", "head", el("h2", "", "Add a tower"), button("close", "btn small", "Close", () => show(null))),
+    game.players > 1 ? el("div", "players", ...whose) : null,
     el("div", "pick", ...names.map((name) => button(`pick ${name}`, `pick-${TOWERS[name].kind}`, [el("span", "", name), el("b", "", money(TOWERS[name].cost))], () => pick(name)))),
-  ];
+  ].filter(Boolean);
 }
 
 function towerDialog({ slot }) {
@@ -225,8 +250,8 @@ function towerDialog({ slot }) {
     act(`Removed ${slot}`, { towers: game.towers.filter((t) => t !== tower) });
   };
   return [
-    el("div", "head", badge(slot, tower.tiers), el("h2", "", slot), button("close", "btn small", "Close", () => show(null))),
-    rows.length ? el("ul", "paths", ...rows) : el("p", "", `Placed in round ${tower.since}, so about level ${heroLevel(tower, game.round)} now. The checks count what this hero's normal attacks can hit at that level.`),
+    el("div", "head", badge(slot, tower.tiers), el("h2", "", tower.mate ? `${slot} (teammate)` : slot), button("close", "btn small", "Close", () => show(null))),
+    rows.length ? el("ul", "paths", ...rows) : el("p", "", `Placed in round ${tower.since}, so about level ${heroLevel(tower, game.round, game.players)} now. The checks count what this hero's normal attacks can hit at that level.`),
     el("div", "head", el("span", "soft", `${money(priceOf(slot, null, tower.tiers))} spent on it`), button("remove", "btn small", "Added by mistake", remove)),
   ];
 }
@@ -289,7 +314,7 @@ function render() {
   fill("plan", build ? plan(build, steps) : runs());
   fill("rounds", rounds());
   fill("toast", toast());
-  const content = open && (open.add ? addDialog() : towerDialog(open));
+  const content = open && (open.add ? addDialog(open) : towerDialog(open));
   const dialog = byId("dialog");
   fill("dialog", content || []);
   if (content && !dialog.open) dialog.showModal();

@@ -29,7 +29,7 @@ function startPosition() {
 }
 
 // Both windows show this game and change it through "update"; see advice.js for its fields.
-let game = { round: 6, cash: null, status: "", build: null, towers: [], undo: null };
+let game = { round: 6, cash: null, status: "", players: 1, build: null, handed: [], towers: [], undo: null };
 try {
   game = { ...game, ...JSON.parse(readFileSync(gameFile, "utf8")), cash: null, undo: null };
 } catch {
@@ -38,7 +38,9 @@ try {
 
 function updateGame(change) {
   game = { ...game, ...change };
-  writeFileSync(gameFile, JSON.stringify({ round: game.round, build: game.build, towers: game.towers }));
+  // The game gives you the towers of teammates who leave.
+  if (change.players === 1) game.towers = game.towers.map((t) => ({ ...t, mate: false }));
+  writeFileSync(gameFile, JSON.stringify({ round: game.round, players: game.players, build: game.build, handed: game.handed, towers: game.towers }));
   for (const w of [win, page]) w?.webContents.send("game", game);
 }
 

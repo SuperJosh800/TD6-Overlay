@@ -2,13 +2,17 @@ import { BUILDS, towerName } from "./builds.js";
 import { bloonsIn, FIRST_ROUND, LAST_ROUND, popCash, roundBonus } from "./rounds.js";
 import { TOWERS } from "./towers.js";
 
-const START_CASH = 650;
+/** What each player starts with, by the number of players. Everything the bloons pay is split evenly. */
+export const START_CASH = { 1: 650, 2: 550, 3: 500, 4: 450 };
 
 /**
- * The game, as both windows share it: { round, cash, build, towers }.
+ * The game, as both windows share it: { round, cash, players, build, handed, towers }.
  *   cash: what the screen shows, or null when it can't be read
+ *   players: 1, or up to 4 in co-op
  *   build: the map of the locked-in run, or null
- *   towers: what you own, as { slot, tiers, since }: "Bomb Shooter #2", [0, 3, 2] and the round you placed it
+ *   handed: the slots of the run a teammate buys
+ *   towers: what the team owns, as { slot, tiers, since, mate }: "Bomb Shooter #2", [0, 3, 2], the round
+ *     it was placed, and whether it's a teammate's
  */
 export const lockedBuild = (game) => BUILDS.find((b) => b.map === game.build);
 
@@ -29,75 +33,102 @@ export function purchases(slot, from, to) {
 
 export const priceOf = (slot, from, to) => sum(purchases(slot, from, to).map(([, price]) => price));
 
-/** The towers after buying `tiers` for `slot`, which places the tower if you don't have it. */
-export function withTower(towers, slot, tiers, round) {
+/** The towers after buying `tiers` for `slot`, which places the tower if it isn't there yet; `mate` if a teammate does. */
+export function withTower(towers, slot, tiers, round, mate = false) {
   const owned = towers.find((t) => t.slot === slot);
-  if (!owned) return [...towers, { slot, tiers, since: round }];
+  if (!owned) return [...towers, { slot, tiers, since: round, mate }];
   return towers.map((t) => (t === owned ? { ...t, tiers: higher(t.tiers, tiers) } : t));
 }
 
-/** The next free name for another tower of a kind: "Bomb Shooter", then "Bomb Shooter #2". */
-export function newSlot(towers, name) {
+/** Whether a teammate buys this tower of the run. */
+export const isHanded = (game, slot) => game.players > 1 && game.handed.includes(slot);
+
+/**
+ * The next free name for another tower of a kind: "Bomb Shooter", then "Bomb Shooter #2". It skips
+ * the towers of the run that someone else buys, so theirs don't count as your steps, or yours as theirs.
+ */
+export function newSlot(game, name, mate) {
+  const steps = lockedBuild(game)?.steps ?? [];
   for (let n = 1; ; n++) {
     const slot = n === 1 ? name : `${name} #${n}`;
-    if (!towers.some((t) => t.slot === slot)) return slot;
+    const elsewhere = steps.some((s) => s.slot === slot) && isHanded(game, slot) !== mate;
+    if (!elsewhere && !game.towers.some((t) => t.slot === slot)) return slot;
   }
 }
 
-/**
- * Your cash, and what this round's pops still pay. Without a screen read it's worked out from the
- * rounds played and the towers you own.
- */
-export function cashNow({ round, cash, towers }) {
-  let atStart = START_CASH - sum(towers.map((t) => priceOf(t.slot, null, t.tiers)));
-  for (let r = FIRST_ROUND; r < round; r++) atStart += popCash(r) + roundBonus(r);
-  if (cash === null) return { have: Math.max(0, Math.floor(atStart)), estimate: true, stillToPop: popCash(round) };
-  const popped = Math.min(popCash(round), Math.max(0, cash - atStart));
-  return { have: cash, estimate: false, stillToPop: popCash(round) - popped };
+/** What the rounds before this one paid one player, less what `towers` cost. */
+function savedBy({ round, players }, towers) {
+  let cash = START_CASH[players] - sum(towers.map((t) => priceOf(t.slot, null, t.tiers)));
+  for (let r = FIRST_ROUND; r < round; r++) cash += (popCash(r) + roundBonus(r)) / players;
+  return cash;
 }
 
 /**
- * The locked-in run's steps with what each costs you now, and the round its money comes in when you
- * buy them in order. CHIMPS has no interest, so buying the next step as soon as you can is never worse.
+ * Your cash, and what this round's pops still pay you. Without a screen read it's worked out from the
+ * rounds played and the towers you own.
+ */
+export function cashNow(game) {
+  const { round, cash, players, towers } = game;
+  const atStart = savedBy(game, towers.filter((t) => !t.mate));
+  const pops = popCash(round) / players;
+  if (cash === null) return { have: Math.max(0, Math.floor(atStart)), estimate: true, stillToPop: pops };
+  const popped = Math.min(pops, Math.max(0, cash - atStart));
+  return { have: cash, estimate: false, stillToPop: pops - popped };
+}
+
+/** What your teammates have together. Always worked out: the app only sees your cash. */
+function matesCash(game) {
+  const mates = game.players - 1;
+  // More than your share could have saved up means they sent you some.
+  const mostOfMine = savedBy(game, game.towers.filter((t) => !t.mate)) + popCash(game.round) / game.players;
+  const sent = Math.max(0, (game.cash ?? 0) - mostOfMine);
+  const have = savedBy(game, game.towers.filter((t) => t.mate)) + (mates - 1) * savedBy(game, []) - sent;
+  return { have: Math.max(0, Math.floor(have)), stillToPop: (mates * popCash(game.round)) / game.players };
+}
+
+/**
+ * The locked-in run's steps with what each costs now, and the round its money comes in when they're
+ * bought in order, from your cash or, for a `mate` step, your teammates'. CHIMPS has no interest, so
+ * buying the next step as soon as you can is never worse.
  */
 export function planSteps(game) {
-  const { have, stillToPop } = cashNow(game);
+  const purse = ({ have, stillToPop }, shares) => ({ have, earned: have + stillToPop, spent: 0, round: game.round, share: shares / game.players });
+  const mine = purse(cashNow(game), 1);
+  const theirs = purse(matesCash(game), game.players - 1);
   let towers = game.towers;
-  let round = game.round;
-  let money = have;
-  let earned = have + stillToPop;
-  let spent = 0;
   return (lockedBuild(game)?.steps ?? []).map((step) => {
-    const mine = towers.find((t) => t.slot === step.slot);
-    if (mine && covers(mine.tiers, step.tiers)) return { ...step, done: true };
-    const from = mine?.tiers ?? null;
-    const to = mine ? higher(mine.tiers, step.tiers) : step.tiers;
-    // You upgraded this tower another way.
-    if (!validTiers(to)) return { ...step, blocked: from };
+    const owned = towers.find((t) => t.slot === step.slot);
+    const mate = owned?.mate ?? isHanded(game, step.slot);
+    if (owned && covers(owned.tiers, step.tiers)) return { ...step, mate, done: true };
+    const from = owned?.tiers ?? null;
+    const to = owned ? higher(owned.tiers, step.tiers) : step.tiers;
+    // This tower was upgraded another way.
+    if (!validTiers(to)) return { ...step, mate, blocked: from };
     const parts = purchases(step.slot, from, to);
     const cost = sum(parts.map(([, price]) => price));
-    spent += cost;
-    while (earned < spent && round < LAST_ROUND) {
-      earned += roundBonus(round) + popCash(round + 1);
-      round++;
+    const payer = mate ? theirs : mine;
+    payer.spent += cost;
+    while (payer.earned < payer.spent && payer.round < LAST_ROUND) {
+      payer.earned += (roundBonus(payer.round) + popCash(payer.round + 1)) * payer.share;
+      payer.round++;
     }
-    const at = earned >= spent ? round : null;
-    towers = withTower(towers, step.slot, to, at ?? LAST_ROUND);
-    return { ...step, from, to, parts, cost, at, affordable: spent <= money };
+    const at = payer.earned >= payer.spent ? payer.round : null;
+    towers = withTower(towers, step.slot, to, at ?? LAST_ROUND, mate);
+    return { ...step, mate, from, to, parts, cost, at, affordable: payer.spent <= payer.have };
   });
 }
 
 /** The first step you still have to buy. */
-export const nextStep = (steps) => steps.find((s) => !s.done && !s.blocked);
+export const nextStep = (steps) => steps.find((s) => !s.done && !s.blocked && !s.mate);
 
 // The XP each hero level from 2 takes for Quincy, and what each round gives on Beginner maps, from the version 58 data.
 const LEVEL_XP = [180, 460, 1000, 1860, 3280, 5180, 8320, 9380, 13620, 16380, 14400, 16650, 14940, 16380, 17820, 19260, 20700, 16470, 17280];
 const heroXp = (round) => (round <= 20 ? 20 * round + 20 : round <= 50 ? 40 * round - 380 : 90 * round - 2880);
 
-/** The level a hero placed in round `since` has reached by itself at the start of `round`. */
-export function heroLevel({ slot, since }, round) {
+/** The level a hero placed in round `since` has reached by itself at the start of `round`. Co-op splits the XP. */
+export function heroLevel({ slot, since }, round, players = 1) {
   let xp = 0;
-  for (let r = since; r < round; r++) xp += heroXp(r) / TOWERS[slot].xp;
+  for (let r = since; r < round; r++) xp += heroXp(r) / TOWERS[slot].xp / players;
   let level = 1;
   for (const needed of LEVEL_XP) {
     xp -= needed;
@@ -108,9 +139,9 @@ export function heroLevel({ slot, since }, round) {
 }
 
 /** What a tower can hit on its own at a round; see `hits` in towers.js. */
-function hits(tower, round, kind) {
+function hits(tower, round, kind, players) {
   const { kind: type, hits: from } = TOWERS[towerName(tower.slot)];
-  if (type === "hero") return heroLevel(tower, round) >= (from[kind] ?? Infinity);
+  if (type === "hero") return heroLevel(tower, round, players) >= (from[kind] ?? Infinity);
   return (from[kind] ?? []).some((lowest) => covers(tower.tiers, [...lowest].map(Number)));
 }
 
@@ -130,7 +161,7 @@ const SUPPORT = ["Alchemist", "Monkey Village"];
  * says what the bloon is: some of "camo", "lead" and "black", in that order. Helpers count for
  * every tower: the app can't see which ones are in their range.
  */
-export function whoHits(towers, round, needs) {
+export function whoHits(towers, round, needs, players = 1) {
   const helpers = HELPERS.flatMap((h) => {
     const tower = towers.find((t) => towerName(t.slot) === h.name && t.tiers[h.path] >= h.tier);
     return tower ? [{ tower, gives: h.gives }] : [];
@@ -141,7 +172,7 @@ export function whoHits(towers, round, needs) {
     // Cheap towers that can hit a DDT don't stop one: it takes a tier 5, or tier 3 and up with a Bureau.
     const lowest = !needs.includes("black") ? 0 : group.some((h) => h.gives.includes("black")) ? 3 : 5;
     const by = towers.filter((t) =>
-      !SUPPORT.includes(towerName(t.slot)) && t.tiers.some((tier) => tier >= lowest) && (!left.length || hits(t, round, HITS[left.join(" ")])));
+      !SUPPORT.includes(towerName(t.slot)) && t.tiers.some((tier) => tier >= lowest) && (!left.length || hits(t, round, HITS[left.join(" ")], players)));
     if (by.length) return [...new Set(group.map((h) => h.tower)), ...by.slice(0, 2)];
   }
   return [];
@@ -160,30 +191,31 @@ const parseTower = (text) => ({ slot: text.slice(0, -6), tiers: text.slice(-5).s
 
 /** Every kind of bloon still to come: the next round that sends it, what covers it, or how to. */
 export function defenceChecks(game) {
-  const steps = planSteps(game).filter((s) => s.at);
+  // Your steps and your teammates' are paid from different cash, so their rounds can be out of order.
+  const steps = planSteps(game).filter((s) => s.at).sort((a, b) => a.at - b.at);
   return CHECKS.flatMap(({ kind, name, needs, sent, fixes }) => {
     let due = game.round;
     while (due <= LAST_ROUND && !bloonsIn(due).some(sent)) due++;
     if (due > LAST_ROUND) return [];
-    const now = whoHits(game.towers, game.round, needs);
+    const now = whoHits(game.towers, game.round, needs, game.players);
     if (now.length) return [{ kind, name, due, state: "ready", by: now }];
     // What you own can level into it, and the run can buy it in time.
     let towers = game.towers;
     for (let r = game.round; r <= due; r++) {
       // Money that only comes in during the round itself may be too late for it.
       const bought = steps.filter((s) => s.at === r && (r < due || s.affordable));
-      for (const s of bought) towers = withTower(towers, s.slot, s.to, r);
-      const by = whoHits(towers, r, needs);
+      for (const s of bought) towers = withTower(towers, s.slot, s.to, r, s.mate);
+      const by = whoHits(towers, r, needs, game.players);
       if (by.length) return [{ kind, name, due, state: "planned", from: r, by }];
     }
     const options = fixes.map(parseTower).map(({ slot, tiers }) => {
-      const mine = game.towers.find((t) => t.slot === slot);
+      const mine = game.towers.find((t) => t.slot === slot && !t.mate);
       const to = mine ? higher(mine.tiers, tiers) : tiers;
       return validTiers(to) ? { slot, tiers: to, cost: priceOf(slot, mine?.tiers ?? null, to) } : null;
     });
     // The run may still cover it, only not surely in time.
     let all = game.towers;
-    const late = steps.find((s) => whoHits((all = withTower(all, s.slot, s.to, s.at)), s.at, needs).length)?.at ?? null;
+    const late = steps.find((s) => whoHits((all = withTower(all, s.slot, s.to, s.at, s.mate)), s.at, needs, game.players).length)?.at ?? null;
     return [{ kind, name, due, state: "missing", by: [], late, options: options.filter(Boolean) }];
   });
 }

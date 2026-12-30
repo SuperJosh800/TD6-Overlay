@@ -1,4 +1,4 @@
-import { defenceChecks, nextStep, planSteps } from "./advice.js";
+import { defenceChecks, nextStep, planSteps, START_CASH } from "./advice.js";
 import { readHud } from "./reader.js";
 import { FIRST_ROUND, LAST_ROUND } from "./rounds.js";
 import { THREATS } from "./threats.js";
@@ -17,6 +17,8 @@ let previous = { round: null, cash: null };
 // A misread the player corrected: skipped until the screen reads as something else.
 let rejected = null;
 let connected = false;
+// Whether this game's starting cash, which gives away the number of players, has been read.
+let counted = false;
 let moving = false;
 
 const byId = (id) => document.getElementById(id);
@@ -29,7 +31,7 @@ function threatCard({ round: at, title, need }) {
 function buyCard() {
   const step = nextStep(planSteps(game));
   if (!step) return [];
-  const status = step.affordable ? "Buy now" : step.at ? `Save up, ready in round ${step.at}` : "Not affordable by round 100";
+  const status = step.affordable ? "Buy now" : step.at ? `Save up, ready in round ${step.at}` : `Not affordable by round 100${game.players > 1 ? " on your share" : ""}`;
   return [el("div", `buy ${step.affordable ? "ready" : ""}`,
     el("div", "when", `${status} · ${money(step.cost)}`), el("div", "title", towerText({ slot: step.slot, tiers: step.to })))];
 }
@@ -78,6 +80,12 @@ function onRead(read) {
       const restarted = change.round <= FIRST_ROUND + 2 && game.round > change.round + 2;
       if (restarted && game.towers.length) Object.assign(change, newGame(game));
     }
+  }
+  if (confirmed > FIRST_ROUND) counted = false;
+  else if (!counted && confirmed === FIRST_ROUND && change.cash !== undefined) {
+    counted = true;
+    const players = Object.keys(START_CASH).find((n) => START_CASH[n] === change.cash);
+    if (players) change.players = Number(players);
   }
   previous = { round: read.round ?? previous.round, cash: read.cash };
   update(change);

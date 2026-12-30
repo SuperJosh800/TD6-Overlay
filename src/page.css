@@ -58,10 +58,16 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #top { display: flex; align-items: stretch; gap: 16px; min-height: 84px; }
 .plate { width: 92px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--you); color: var(--ink); font-weight: 700; font-size: 32px; line-height: 1.05; }
 .plate small { font-size: 14px; }
-.who { flex: 1; min-width: 0; align-self: center; }
+.who { flex: 1; min-width: 0; align-self: center; padding: 10px 0; }
 .who h2 { margin: 0 0 4px; font-size: 24px; }
 .stats { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--soft); }
 .stats b { color: var(--text); }
+.players { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 14px; }
+.players span { margin-right: 4px; }
+.players button { min-width: 28px; min-height: 26px; padding: 1px 9px; border-radius: 6px; background: var(--tile); font-weight: 600; }
+.players button:not([aria-pressed="true"]):hover { background: var(--raise); }
+.players [aria-pressed="true"] { background: var(--you); color: var(--ink); }
+dialog .players { margin: 0; }
 .cash { align-self: center; margin-right: 16px; text-align: right; }
 
 .cash b { display: block; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -113,8 +119,12 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .plan li { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-top: 1px solid var(--tile); line-height: 1.2; }
 .plan .number { flex: 0 0 26px; font-size: 15px; font-weight: 700; }
 .plan .cost, .round .cost { color: var(--soft); font-variant-numeric: tabular-nums; }
-.plan .status { flex: 0 0 76px; white-space: nowrap; text-align: right; font-size: 14px; font-weight: 600; }
+.plan .status { flex: 0 0 76px; display: grid; gap: 4px; justify-items: end; white-space: nowrap; text-align: right; font-size: 14px; font-weight: 600; }
 .late { color: var(--late); }
+.owner { padding: 2px 5px; border-radius: 6px; background: var(--raise); font-size: 14px; font-weight: 600; }
+.owner:hover:not(:disabled) { background: var(--raise-hover); }
+.owner.mate { background: #235f7a; color: #fff; }
+.plan .next .owner { background: var(--ink); color: #fff; }
 .plan .done { opacity: 0.5; }
 .plan .next { background: var(--now); color: var(--ink); border-radius: 6px; }
 .plan .next .soft, .plan .next .cost { color: var(--now-soft); }

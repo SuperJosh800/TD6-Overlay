@@ -16,7 +16,7 @@ export function el(tag, className, ...children) {
 export const money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 /** "Ninja Monkey 1-0-2", or just the name for a hero or a tower without upgrades. */
-export const towerText = ({ slot, tiers }) => (tiers.some((t) => t > 0) ? `${slot} ${tiers.join("-")}` : slot);
+export const towerText = ({ slot, tiers, mate }) => `${tiers.some((t) => t > 0) ? `${slot} ${tiers.join("-")}` : slot}${mate ? " (teammate)" : ""}`;
 
 function bloonChip({ count, type, mods }) {
   const big = MOAB_CLASS.includes(type);
@@ -40,10 +40,10 @@ export function when(round, current) {
 /** What the message after a change says, and what its Undo puts back. It closes by itself unless it `stays`. */
 export const undoFor = (game, text, stays = false) => ({ text, stays, towers: game.towers, at: Date.now() });
 
-/** Records that you bought a step of the run, with Undo. */
+/** Records that you, or for a `mate` step a teammate, bought a step of the run, with Undo. */
 export function buy(game, step) {
-  const text = `Bought ${towerText({ slot: step.slot, tiers: step.to })}`;
-  overlay.update({ towers: withTower(game.towers, step.slot, step.to, game.round), undo: undoFor(game, text) });
+  const text = `Bought ${towerText({ slot: step.slot, tiers: step.to, mate: step.mate })}`;
+  overlay.update({ towers: withTower(game.towers, step.slot, step.to, game.round, step.mate), undo: undoFor(game, text) });
 }
 
 /** Clears your towers for a new game, with Undo. The run stays locked in. */
