@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write
+
+# One at a time, so an older build can't be released after a newer one.
+concurrency: release-${{ github.ref }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --win --publish never -c.extraMetadata.version="$VERSION"
+
+      # A version that can't start can't update itself either, so it must not be released.
+      - name: Check that the app starts
+        timeout-minutes: 2
+        run: |
+          "dist/win-unpacked/TD6 Overlay.exe" --remote-debugging-port=9333 &
+          until curl -s http://127.0.0.1:9333/json | grep overlay.html; do sleep 2; done
+
+      - name: Save a preview installer
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: TD6-Overlay-Windows
+          path: dist/TD6-Overlay-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Publish the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "TD6 Overlay $VERSION" --generate-notes \
+            dist/TD6-Overlay-Setup.exe dist/TD6-Overlay-Setup.exe.blockmap dist/latest.yml
+
+  # The website is the side page, with index.html in place of the app. It goes out with the release.
+  website:
+    needs: windows
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: src
+      - id: deploy
+        uses: actions/deploy-pages@v5

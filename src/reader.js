@@ -4,8 +4,9 @@ import { GLYPHS } from "./glyphs.js";
 export const GRID_W = 8;
 export const GRID_H = 12;
 
-// Digits are about 29px tall at 1080p. The range allows for other UI scaling and the taller slash.
-const MIN_HEIGHT = 20;
+// Digits are about 29px tall at 1080p. The range allows for other UI scaling, the taller slash and
+// the dollar sign, whose thin bar often drops out and leaves an 18px S.
+const MIN_HEIGHT = 15;
 const MAX_HEIGHT = 44;
 // Average difference per cell above which a shape isn't any known glyph.
 const MAX_DIFFERENCE = 0.2;
@@ -79,35 +80,46 @@ function classify(shape) {
   return best;
 }
 
+/** The dollar sign's thin bar breaks it up differently at each size, but it's always narrow and never as tall as a digit. */
+const isDollar = ({ w, h }, scale) => w > 11 * scale && w < 18 * scale && (h < 26.5 * scale || h > 31 * scale);
+
 /**
- * The round from the "24/100" counter in the top strip of a game frame, or null when it isn't
- * showing. The counter moves left when a tower's panel opens over it, so this looks for the
- * text itself instead of a fixed place. `scale` is the game's size relative to 1080p.
+ * The round from the "24/100" counter and the cash from "$1,234" in the top strip of a game frame,
+ * each null when it isn't showing. The counter moves left when a tower's panel opens over it, so
+ * this looks for the text itself instead of a fixed place. `scale` is the game's size relative to 1080p.
  */
-export function readRound(image, scale) {
+export function readHud(image, scale) {
   const glyphs = findShapes(image, scale)
-    .map((shape) => ({ ...shape, char: classify(shape) }))
+    .map((shape) => ({ ...shape, char: isDollar(shape, scale) ? "$" : classify(shape) }))
     .filter((g) => g.char !== null)
     .sort((a, b) => a.x - b.x);
 
-  const besides = (a, b) =>
-    b.x - (a.x + a.w) < 14 * scale && Math.abs(a.y + a.h / 2 - (b.y + b.h / 2)) < 8 * scale;
+  const gap = (a, b) => b.x - (a.x + a.w);
+  const sameRow = (a, b) => Math.abs(a.y + a.h / 2 - (b.y + b.h / 2)) < 8 * scale;
 
-  let text = "";
+  // Each shape joins the text it follows on its own row, so the "ROUND" label above the counter stays apart.
+  // Commas are too small to count as shapes, but leave a gap about three times the usual one.
   const lines = [];
-  glyphs.forEach((g, i) => {
-    if (i > 0 && !besides(glyphs[i - 1], g)) {
-      lines.push(text);
-      text = "";
+  for (const g of glyphs) {
+    const line = lines.find((l) => sameRow(l.last, g) && gap(l.last, g) < 50 * scale);
+    if (!line) {
+      lines.push({ text: g.char, last: g });
+      continue;
     }
-    text += g.char;
-  });
-  lines.push(text);
-
-  for (const line of lines) {
-    const match = /^(\d{1,3})\/100$/.exec(line);
-    const round = match ? Number(match[1]) : 0;
-    if (round >= 1 && round <= 100) return round;
+    const space = gap(line.last, g) / scale;
+    // Room for a whole digit means an effect covers one; "?" keeps the rest from passing as a smaller number.
+    if (space >= 17) line.text += "?";
+    else if (space > 8.5) line.text += ",";
+    line.text += g.char;
+    line.last = g;
   }
-  return null;
+
+  const find = (pattern) => lines.map((line) => pattern.exec(line.text)?.[1]).find(Boolean);
+  const round = Number(find(/^(\d{1,3})\/100$/) ?? 0);
+  // The commas must be in the right places, so a number with a digit covered up doesn't count.
+  const cash = find(/^\$(\d{1,3}(?:,\d{3})*)$/);
+  return {
+    round: round >= 1 && round <= 100 ? round : null,
+    cash: cash ? Number(cash.replaceAll(",", "")) : null,
+  };
 }

@@ -98,8 +98,22 @@ const ROUNDS = {
   100: "1 Bad",
 };
 
+// Cash from popping everything in each round, from round 6. Finishing round N pays $100 + N more.
+const POP_CASH = [
+  57, 75, 92, 90, 204, 78, 80, 169, 145, 151, 152, 48, 240, 141, 66,
+  230, 176, 154, 43, 210, 207, 535, 138, 260, 207, 406, 495, 72, 778, 1015,
+  760, 1202, 1139, 1620, 381, 2040, 517, 1135, 1150, 2277, 570, 1490, 2695, 4609, 2866,
+  947.5, 1443.5, 771.5, 2043.5, 2328, 1130.5, 1702, 2140, 2000, 762.5, 1071, 1224.4, 2663, 685.8, 2906.6,
+  838.2, 856.6, 609.8, 1222, 2448.8, 1332, 1332, 1219.6, 2870, 2492.4, 1140, 2363.2, 4684, 6530, 1220.2,
+  5185, 4575, 4566, 6860, 2440.4, 762.5, 2440.4, 3126, 1982, 149.3, 4000, 4345.4, 1753.6, 7473.1, 3523,
+  9759.6, 1220.2, 9455.8, 2628.9, 1334.6,
+];
+
 export const FIRST_ROUND = 6;
 export const LAST_ROUND = 100;
+
+export const popCash = (round) => POP_CASH[round - FIRST_ROUND];
+export const roundBonus = (round) => 100 + round;
 
 /** The round's bloons, such as { count: 10, type: "Green", mods: ["Regrow", "Camo"] }. */
 export function bloonsIn(round) {

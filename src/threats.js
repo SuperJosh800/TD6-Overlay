@@ -11,6 +11,7 @@ export const THREATS = [
   { round: 59, title: "50 camo leads", need: "Camo and lead popping on the same tower" },
   { round: 60, title: "First BFB", need: "More MOAB damage" },
   { round: 63, title: "Lead and ceramic rush", need: "Strong crowd clearing, abilities ready" },
+  { round: 75, title: "7 BFBs and fortified MOABs", need: "MOAB damage that leads can't block" },
   { round: 76, title: "60 regrow ceramics, packed tight", need: "Strong crowd clearing, abilities ready" },
   { round: 78, title: "147 ceramics, half of them camo", need: "Crowd clearing that hits camo" },
   { round: 80, title: "First ZOMG", need: "Heavy MOAB damage" },
