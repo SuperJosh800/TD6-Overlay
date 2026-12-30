@@ -1,19 +1,19 @@
-import { readRound } from "./reader.js";
-import { bloonsIn, FIRST_ROUND, LAST_ROUND } from "./rounds.js";
+import { defenceChecks, nextStep, planSteps } from "./advice.js";
+import { readHud } from "./reader.js";
+import { FIRST_ROUND, LAST_ROUND } from "./rounds.js";
 import { THREATS } from "./threats.js";
+import { buy, el, money, newGame, roundRow, towerText, when } from "./view.js";
 
-const ROUNDS_AHEAD = 5;
-const THREATS_AHEAD = 2;
+const ROUNDS_AHEAD = 3;
 const SOON = 3;
+// Missing camo, lead or DDT cover shows here this many rounds before it's needed.
+const GAP_WARNING = 5;
 const READ_EVERY_MS = 1000;
 
-const MOAB_CLASS = ["Moab", "Bfb", "Zomg", "Ddt", "Bad"];
-const MOD_LETTERS = { Camo: "C", Regrow: "R", Fortified: "F" };
-
-let round = FIRST_ROUND;
+let game = await overlay.getGame();
 // The last two reads of the screen agreed on this round.
 let confirmed = null;
-let previousRead = null;
+let previous = { round: null, cash: null };
 // A misread the player corrected: skipped until the screen reads as something else.
 let rejected = null;
 let connected = false;
@@ -21,67 +21,79 @@ let moving = false;
 
 const byId = (id) => document.getElementById(id);
 
-function el(tag, className, ...children) {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.append(...children);
-  return node;
-}
-
-function bloonChip({ count, type, mods }) {
-  const big = MOAB_CLASS.includes(type);
-  const icon = big ? el("span", `blimp ${type}`, type.toUpperCase()) : el("span", `bloon ${type}`);
-  const badges = mods.map((mod) => el("span", `mod ${mod}`, MOD_LETTERS[mod]));
-  const chip = el("span", "chip", icon, ...badges, `×${count}`);
-  chip.title = [...mods, type].join(" ");
-  return chip;
-}
-
-function roundRow(n) {
-  const kind = [n === round ? "now" : "", THREATS.some((t) => t.round === n) ? "threat" : ""].join(" ");
-  return el("div", `round ${kind}`, el("span", "number", String(n)), el("span", "bloons", ...bloonsIn(n).map(bloonChip)));
-}
-
 function threatCard({ round: at, title, need }) {
-  const away = at - round;
-  const when = away === 0 ? "Now" : away === 1 ? "Next round" : `In ${away} rounds`;
-  return el("div", `card ${away <= SOON ? "soon" : ""}`,
-    el("div", "when", `${when} · Round ${at}`), el("div", "title", title), el("div", "need", need));
+  return el("div", `card ${at - game.round <= SOON ? "soon" : ""}`,
+    el("div", "when", `${when(at, game.round)} · Round ${at}`), el("div", "title", title), el("div", "need", need));
+}
+
+function buyCard() {
+  const step = nextStep(planSteps(game));
+  if (!step) return [];
+  const status = step.affordable ? "Buy now" : step.at ? `Save up, ready in round ${step.at}` : "Not affordable by round 100";
+  return [el("div", `buy ${step.affordable ? "ready" : ""}`,
+    el("div", "when", `${status} · ${money(step.cost)}`), el("div", "title", towerText({ slot: step.slot, tiers: step.to })))];
+}
+
+function gapCards() {
+  return defenceChecks(game)
+    .filter((c) => c.state === "missing" && c.due - game.round <= GAP_WARNING)
+    .map((c) => el("div", "gap", `Nothing hits ${c.kind === "ddt" ? "DDTs" : c.name.toLowerCase()} yet: round ${c.due}`))
+    .slice(0, 1);
 }
 
 function statusText() {
-  if (moving) return "Drag to move, then press Ctrl+F7";
   if (!connected) return "Looking for the BTD6 window…";
   if (confirmed === null) return "Waiting for a round out of 100";
-  return confirmed === round ? "Reading the round from the game" : "Round set by hand";
+  return confirmed === game.round || (confirmed < FIRST_ROUND && game.round === FIRST_ROUND) ? "Reading the round from the game" : "Round set by hand";
 }
 
 function render() {
-  const last = Math.min(round + ROUNDS_AHEAD, LAST_ROUND);
-  const upcoming = Array.from({ length: last - round + 1 }, (_, i) => round + i);
-  byId("threats").replaceChildren(...THREATS.filter((t) => t.round >= round).slice(0, THREATS_AHEAD).map(threatCard));
-  byId("rounds").replaceChildren(...upcoming.map(roundRow));
-  byId("status").textContent = statusText();
+  const last = Math.min(game.round + ROUNDS_AHEAD, LAST_ROUND);
+  const upcoming = Array.from({ length: last - game.round + 1 }, (_, i) => game.round + i);
+  byId("buy").replaceChildren(...gapCards(), ...buyCard());
+  byId("threats").replaceChildren(...THREATS.filter((t) => t.round >= game.round).slice(0, 1).map(threatCard));
+  byId("rounds").replaceChildren(...upcoming.map((n) => roundRow(n, game.round)));
+  byId("status").textContent = moving ? "Drag to move, then press Ctrl+F7" : statusText();
   document.body.classList.toggle("moving", moving);
 }
 
-function onRead(read) {
-  // One read can catch the counter mid-change, so a round needs two in a row.
-  if (read !== null && read === previousRead) {
-    confirmed = read;
-    if (read !== rejected) {
-      rejected = null;
-      round = Math.max(read, FIRST_ROUND);
-    }
-    render();
-  }
-  if (read !== null) previousRead = read;
+/** Changes the game for both windows; they draw it when it comes back through onGame. */
+function update(change) {
+  const before = game;
+  game = { ...game, ...change };
+  game.status = statusText();
+  if (Object.keys(game).some((key) => game[key] !== before[key])) overlay.update({ ...change, status: game.status });
 }
 
-overlay.onNudge((by) => {
-  round = Math.min(LAST_ROUND, Math.max(FIRST_ROUND, round + by));
-  rejected = confirmed;
+function onRead(read) {
+  const change = {};
+  // One read can catch a number mid-change, so each needs two in a row.
+  if (read.cash !== null && read.cash === previous.cash) change.cash = read.cash;
+  if (read.round !== null && read.round === previous.round) {
+    confirmed = read.round;
+    if (confirmed !== rejected) {
+      rejected = null;
+      change.round = Math.max(confirmed, FIRST_ROUND);
+      // Back at the first rounds after playing on: you restarted.
+      const restarted = change.round <= FIRST_ROUND + 2 && game.round > change.round + 2;
+      if (restarted && game.towers.length) Object.assign(change, newGame(game));
+    }
+  }
+  previous = { round: read.round ?? previous.round, cash: read.cash };
+  update(change);
+}
+
+overlay.onGame((next) => {
+  game = next;
   render();
+});
+overlay.onNudge((by) => {
+  rejected = confirmed;
+  update({ round: Math.min(LAST_ROUND, Math.max(FIRST_ROUND, game.round + by)) });
+});
+overlay.onBought(() => {
+  const step = nextStep(planSteps(game));
+  if (step) buy(game, step);
 });
 overlay.onMoving((on) => {
   moving = on;
@@ -113,7 +125,7 @@ async function watch(sourceId) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
   connected = true;
-  render();
+  update({});
   while (track.readyState === "live") {
     const { videoWidth: width, videoHeight: height } = video;
     // The top strip holds the counter, with room for a title bar in windowed mode.
@@ -122,7 +134,7 @@ async function watch(sourceId) {
       canvas.width = width;
       canvas.height = strip;
       context.drawImage(video, 0, 0);
-      onRead(readRound(context.getImageData(0, 0, width, strip), Math.min(width / 1920, height / 1080)));
+      onRead(readHud(context.getImageData(0, 0, width, strip), Math.min(width / 1920, height / 1080)));
     }
     await wait(READ_EVERY_MS);
   }
@@ -137,7 +149,7 @@ async function run() {
       console.error("Couldn't read the game window", error);
     }
     connected = false;
-    render();
+    update({ cash: null });
     await wait(3000);
   }
 }

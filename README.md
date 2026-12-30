@@ -1,8 +1,11 @@
 # TD6 Overlay
 
-An always-on-top overlay for **CHIMPS** in Bloons TD 6 on Windows. It shows the current round, the next five, and the next two dangerous rounds with what you need for each.
+An always-on-top overlay for **CHIMPS** in Bloons TD 6 on Windows. It has two windows:
 
-It reads the round from the `24/100` counter in the game window. It doesn't change the game, read its memory or press anything.
+- **The overlay** sits on the game and stays small: what to buy next, the next dangerous round, this round and the next three, and a warning when nothing you own hits camo, lead or DDTs that are about to come.
+- **The side page** has the detail. It opens by itself on a second monitor; with one monitor, press Ctrl+F10.
+
+It reads the round from the `24/100` counter and your cash from the top of the game window. It doesn't change the game, read its memory or press anything.
 
 ## Run it
 
@@ -26,13 +29,31 @@ Clicks go through the overlay to the game. The tray icon has the same actions, p
 | Ctrl+F6 | Show or hide |
 | Ctrl+F7 | Start moving the overlay; drag it, then press again to finish |
 | Ctrl+F8 / Ctrl+F9 | Round back / forward, if it misreads |
+| Ctrl+F10 | Open the side page, or close it when it's in front |
+| Ctrl+F11 | Bought the next step of your run |
 
 After you correct the round, the overlay keeps your round until the counter shows a different one.
 
 On the bloons, **C** is camo, **R** is regrow and **F** is fortified.
 
+## The side page
+
+- **Pick a run:** winning CHIMPS runs for 25 maps, all played in 2026, by [BeatbloonsBob](https://www.youtube.com/channel/UC7STrDEiS8EHo2OiKN1Fsyg), [Geek Artist Gamer](https://www.youtube.com/watch?v=4Js8efnr4dc), [BTD6 Master](https://bloon.games) and dudewzi. **Lock in** the one you're playing. The guide or video it links to shows where each tower goes.
+- **Do now:** the next thing to buy, how much cash is missing and the round you'll have it, the next dangerous round, and the three steps after. **Bought it** moves on, with **Undo**.
+- **Can you hit it?** checks camo, lead, camo lead and DDTs against your towers and the run, and suggests towers for a gap. It says whether a tower can hurt them at all, not whether it's strong enough. Village and Alchemist buffs count for all your towers, because the app can't see their range.
+- **Your towers:** filled in by **Bought it**. Add anything else you place with **Add tower**, and click a tower to upgrade it.
+- **Rounds ahead:** every round to 100, with the cash each one pays.
+
+Going back to the first rounds clears your towers for a new game, with **Undo**. The run stays locked in.
+
+To add your own run, copy one in `src/builds.js` and change its steps.
+
 ## Limits
 
 - It only follows games that end at round 100: CHIMPS and Impoppable. Modes that end earlier are ignored, and custom challenges with different rounds will show the wrong bloons.
 - The rounds come from the game's default round set, as exported by [BTD6 API Explorer](https://github.com/HalfHydra/BTD6-API-Explorer). If an update changes them, edit `src/rounds.js`.
+- Prices and what each tower can hit are from version 58, as exported by [btd6-tech-wiki](https://github.com/Antonzlo/btd6-tech-wiki), in `src/towers.js`. Version 58.2, from December 2026, didn't change them. The older runs are from February 2026, so balance changes can make a step weaker or stronger than it was.
+- Hero levels assume a Beginner map; heroes level faster on harder ones. The checks count a hero's own attacks, not abilities or the buffs it gives other towers.
+- It doesn't count discounts, such as Monkey Commerce or the stalls on One Two Tree, so a step can be ready earlier than it says.
+- Some players only gave the order of their purchases. Those runs show the round you can afford a step, not the round the player bought it.
 - The warnings and advice are in `src/threats.js`.
